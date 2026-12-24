@@ -1,152 +1,694 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+<!-- 自動生成: tools/build_camera.js（直接編集しない） -->
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>QR読み取りテスト</title>
+<meta name="referrer" content="no-referrer">
+<title>ガンドリル使用記録</title>
 <style>
-  :root { --ink:#16222e; --sub:#566573; --line:#cbd3da; --bg:#eef1f3; --main:#0b5a8a; --ng:#b3261e; --ok:#1c6b3c; }
-  * { box-sizing:border-box; } [hidden] { display:none !important; }
+  :root { --ink:#16222e; --sub:#566573; --line:#cbd3da; --bg:#eef1f3; --card:#fff; --main:#0b5a8a; --warn:#8a4b00; --warnbg:#fff1d6; --ng:#b3261e; --ok:#1c6b3c; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 "Hiragino Sans","Noto Sans JP",sans-serif; }
-  main { max-width:560px; margin:0 auto; padding:12px 12px calc(24px + env(safe-area-inset-bottom)); }
-  h1 { font-size:20px; margin:0; } p { margin:4px 0 12px; color:var(--sub); }
-  button { font:inherit; color:inherit; min-height:48px; border-radius:8px; border:1px solid var(--line); background:#fff; padding:0 16px; touch-action:manipulation; }
-  button[aria-pressed=true] { background:var(--ink); color:#fff; }
+  main { max-width:560px; margin:0 auto; padding:12px 12px 120px; }
+  nav { display:flex; background:var(--ink); position:sticky; top:0; z-index:5; }
+  nav button { flex:1; background:none; color:#b9c4cd; border:0; border-bottom:4px solid transparent; border-radius:0; min-height:52px; font-weight:700; }
+  nav button[aria-selected=true] { color:#fff; border-color:#ffb020; }
+  button, input, select { font:inherit; color:inherit; }
+  button { min-height:48px; border-radius:8px; border:1px solid var(--line); background:#fff; padding:0 16px; cursor:pointer; touch-action:manipulation; }
+  button:disabled { opacity:.45; }
   :focus-visible { outline:3px solid #ffb020; outline-offset:2px; }
-  .primary { width:100%; min-height:64px; font-size:20px; font-weight:700; background:var(--main); border-color:var(--main); color:#fff; }
-  .row { display:flex; gap:8px; margin-top:8px; } .row > * { flex:1; min-width:0; }
+  .primary { background:var(--main); border-color:var(--main); color:#fff; font-weight:700; }
+  .big { width:100%; min-height:64px; font-size:20px; }
+  .row { display:flex; gap:8px; margin-top:8px; }
+  .row > * { flex:1; min-width:0; }
   #cam { position:relative; background:#000; border-radius:10px; overflow:hidden; aspect-ratio:1; }
-  video { width:100%; height:100%; object-fit:cover; display:block; }
-  .frame { position:absolute; inset:8%; border:3px solid #ffb020; border-radius:10px; pointer-events:none; }
-  #cam.hit .frame { border:8px solid #35c46f; }
-  #state { min-height:24px; margin:8px 0; font-weight:700; color:var(--ink); }
-  .msg { padding:12px; border-radius:8px; margin:8px 0; font-weight:700; background:#fbe4e2; color:var(--ng); }
-  #result { background:#fff; border-left:6px solid var(--ok); border-radius:10px; padding:12px; margin:8px 0; }
-  #result strong { display:block; font-size:22px; line-height:1.35; overflow-wrap:anywhere; white-space:pre-wrap; } #result.ng { border-color:var(--ng); }
-  #result img { width:100%; margin-top:8px; border-radius:6px; }
-  small { color:var(--sub); } h2 { font-size:16px; margin:20px 0 4px; }
-  ol { margin:0; padding-left:28px; } li { padding:4px 0; overflow-wrap:anywhere; }
+  #cam video { width:100%; height:100%; object-fit:cover; display:block; }
+  #cam .frame { position:absolute; inset:16%; border:3px solid #ffb020; border-radius:10px; pointer-events:none; }
+  #cam .btns { position:absolute; left:8px; right:8px; bottom:8px; display:flex; justify-content:space-between; }
+  .msg { padding:12px; border-radius:8px; margin:10px 0; font-weight:700; background:#dff1e5; color:var(--ok); white-space:pre-line; }
+  .msg.ng { background:#fbe4e2; color:var(--ng); }
+  .item { background:var(--card); border-radius:10px; padding:12px; margin-top:10px; border-left:6px solid var(--main); }
+  .item.bad { border-color:var(--ng); }
+  .item h3 { margin:0; font-size:20px; line-height:1.35; overflow-wrap:anywhere; }
+  .item p { margin:2px 0; color:var(--sub); }
+  .item .note { background:var(--warnbg); color:var(--warn); padding:8px; border-radius:6px; margin-top:6px; font-weight:700; }
+  .qty { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .qty b { font-size:26px; min-width:56px; text-align:center; font-variant-numeric:tabular-nums; }
+  .qty button { min-width:56px; font-size:24px; }
+  .qty .del { margin-left:auto; min-width:0; font-size:16px; color:var(--ng); }
+  label { display:block; margin-top:12px; font-weight:700; }
+  label input, label select { display:block; width:100%; min-height:50px; margin-top:4px; padding:0 12px; font-weight:400; border:1px solid #8796a3; border-radius:8px; background:#fff; }
+  #foot { position:fixed; left:0; right:0; bottom:0; background:#fff; border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  #foot button { display:block; max-width:536px; margin:0 auto; }
+  .hist { background:#fff; border-radius:8px; padding:10px 12px; margin-top:8px; display:flex; gap:8px; align-items:center; }
+  .hist div { flex:1; min-width:0; }
+  .hist small { color:var(--sub); display:block; }
+  .hist.cancel strong { text-decoration:line-through; color:var(--sub); }
+  .choice { display:block; width:100%; text-align:left; margin-top:8px; padding:10px 14px; border-left:6px solid var(--main); } .choice small { display:block; color:var(--sub); }
+  .tag { font-weight:700; color:var(--ok); } .tag.wait { color:var(--ng); } .tag.cancel { color:var(--sub); }
+  #cam .frame { inset:8%; } #cam.hit .frame { border:8px solid #35c46f; }
+  #liveState { min-height:24px; margin:8px 0; font-weight:700; } #zooms button[aria-pressed=true] { background:var(--ink); color:#fff; }
 </style>
 </head>
 <body>
+<nav id="nav" hidden>
+  <button id="tabScan" aria-selected="true">読み取り</button>
+  <button id="tabHist" aria-selected="false">履歴・取消</button>
+</nav>
 <main>
-  <h1>QR読み取りテスト</h1>
-  <p>読み取りだけの試作です。在庫は変わりません。</p>
-  <div id="msg" class="msg" role="alert" hidden></div>
-  <button id="start" class="primary">カメラを開始</button>
-  <div id="live" hidden>
-    <div id="cam"><video id="video" playsinline muted></video><div class="frame"></div></div>
-    <div id="state" role="status"></div>
-    <div id="result" hidden><strong id="text"></strong><small id="info"></small><img id="shot" alt="読めなかった画像" hidden></div>
-    <button id="next" class="primary" hidden>次を読む</button>
-    <button id="giveup" style="width:100%">読めないので記録して次へ</button>
-    <div class="row" id="zooms" hidden></div>
-    <div class="row"><button id="torch" hidden aria-pressed="false">ライト</button><button id="stop">カメラを閉じる</button></div>
-  </div>
-  <section id="logs" hidden><h2>結果</h2><ol id="list"></ol><button id="copy" style="width:100%;margin-top:8px">結果をコピー</button></section>
+  <div id="msg" class="msg" role="status" hidden></div>
+
+  <form id="login" hidden>
+    <h1 style="font-size:22px">ガンドリル使用記録</h1>
+    <label>合言葉<input id="pass" autocomplete="off" inputmode="text"></label>
+    <p style="color:var(--sub)">この端末で最初に1回だけ入力します。</p>
+    <button class="primary big">はじめる</button>
+  </form>
+
+  <section id="scan" hidden>
+    <div id="cam" hidden>
+      <video id="video" playsinline muted></video><div class="frame"></div>
+      <div class="btns"><button id="stop">閉じる</button><button id="torch" hidden>ライト</button></div>
+    </div>
+    <button id="start" class="primary big">QRを読み取る</button>
+    <div class="row">
+      <button id="photo">写真で読み取る</button>
+      <button id="manual">Noを手入力</button>
+    </div>
+    <input id="file" type="file" accept="image/*" capture="environment" hidden>
+    <form id="manualBox" class="row" hidden>
+      <input id="manualNo" aria-label="No" placeholder="例: 3278 / S-12" style="min-height:48px;padding:0 12px;border:1px solid #8796a3;border-radius:8px">
+      <button class="primary" style="flex:0 0 auto">追加</button>
+    </form>
+    <div id="pick"></div>
+    <div id="shot" hidden><canvas id="shotImg" style="width:100%;border-radius:8px;margin-top:10px"></canvas><small id="shotInfo"></small></div>
+    <div id="items"></div>
+    <div id="form" hidden>
+      <label>使用者<span id="userBox"></span></label>
+      <label>号機（任意）<span id="machineBox"></span></label>
+      <label>メモ（任意）<input id="memo" maxlength="100" placeholder="製番など"></label>
+    </div>
+  </section>
+
+  <section id="hist" hidden><div id="histList"></div></section>
 </main>
+<div id="foot" hidden><button id="send" class="primary big">使用を登録</button></div>
+
+<script src="jsQR.js"></script>
+<script src="zxing.js"></script>
+<script src="bridge.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var stream = null, track = null, on = false, gen = 0, t0 = 0, frames = 0, tries = 0, best = null, fails = 0, since = 0, log = [], starting = false, zoom = 1;
-  var busy = { fast: false, repair: false }, W = {}, grab = document.createElement('canvas'), g = grab.getContext('2d', { willReadFrequently: true }), clock = 0;
+  var KEY = 'gundrill-v1:' + GAS_ID;
+  var S = { pass: '', user: '', items: [], reqId: '' };
+  try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
-  function err(t) { $('msg').hidden = !t; $('msg').textContent = t || ''; }
-  function worker(mode) {
+  function call(fn) {
+    var args = [].slice.call(arguments, 1);
+    return new Promise(function (ok, ng) {
+      var r = google.script.run.withSuccessHandler(ok).withFailureHandler(ng);
+      r[fn].apply(r, args);
+    });
+  }
+  function show(text, ng) { $('msg').hidden = !text; $('msg').textContent = text || ''; $('msg').className = 'msg' + (ng ? ' ng' : ''); if (text) window.scrollTo(0, 0); }
+  function fail(e) {
+    var m = String((e && e.message) || e).replace(/^(Error|Exception): /, '');
+    if (m === 'PASS') { S.pass = ''; save(); login(); show('合言葉が違います。「設定」シートの値を確認してください。', true); return; }
+    show(m, true);
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  /* ---- 起動 ---- */
+  function login() { stopCam(); $('nav').hidden = $('scan').hidden = $('hist').hidden = $('foot').hidden = true; $('login').hidden = false; }
+  function field(box, list, id, value) {
+    var f;
+    if (list.length) {
+      f = el('select');
+      f.appendChild(new Option('選んでください', ''));
+      list.forEach(function (v) { f.appendChild(new Option(v, v)); });
+      f.value = list.indexOf(value) >= 0 ? value : '';
+    } else { f = el('input'); f.maxLength = 40; f.value = value || ''; }
+    f.id = id; $(box).textContent = ''; $(box).appendChild(f);
+  }
+  function boot() {
+    show('読み込み中…');
+    return call('apiInit', S.pass).then(function (r) {
+      show(''); $('login').hidden = true; $('nav').hidden = false;
+      field('userBox', r.users, 'user', S.user); field('machineBox', r.machines, 'machine', '');
+      $('user').onchange = function () { S.user = $('user').value; save(); };
+      tab('scan'); render(); zxReady().catch(function () {});
+    });
+  }
+  $('login').onsubmit = function (e) { e.preventDefault(); S.pass = $('pass').value.trim(); save(); boot().catch(fail); };
+
+  function tab(t) {
+    stopCam(); show('');
+    $('scan').hidden = t !== 'scan'; $('hist').hidden = t !== 'hist';
+    $('tabScan').setAttribute('aria-selected', t === 'scan'); $('tabHist').setAttribute('aria-selected', t === 'hist');
+    render(); if (t === 'hist') loadHist();
+  }
+  $('tabScan').onclick = function () { tab('scan'); };
+  $('tabHist').onclick = function () { tab('hist'); };
+
+  /* ---- QR読み取り ---- */
+  function textOf(code) {
+    // Shift_JISで作られたQRはjsQRが文字にできないため、ここで変換する
+    var out = (code.chunks || []).map(function (c) {
+      if (c.type === 'byte') {
+        var b = new Uint8Array(c.bytes);
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('shift_jis').decode(b); }
+      }
+      return c.text || '';
+    }).join('');
+    return (out || code.data || '').trim();
+  }
+  function decode(src, w, h, size, crop) {
+    var side = crop ? Math.min(w, h) : 0, sw = side || w, sh = side || h, k = Math.min(1, size / Math.max(sw, sh));
+    var c = decode.c || (decode.c = document.createElement('canvas'));
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    var x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(src, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    var d = x.getImageData(0, 0, c.width, c.height);
+    var r = window.jsQR && jsQR(d.data, d.width, d.height);
+    return r ? textOf(r) : '';
+  }
+  /* ==== カメラ版の連続読み取り（camera/live.js）====
+     tools/build_camera.js が src/index.html のカメラ部分をこれに置き換えて camera/index.html を作る。
+     1つ読んでもカメラは開いたままで、次のシールを続けて読める。 */
+  var iOS = false; // GASの外ではiPhoneでもカメラを使えるため、iPhone向けの写真優先の表示にしない
+  var stream = null, starting = false, camTrack = null, gen = 0, liveBusy = {}, liveW = {}, best = null, since = 0, tries = 0, fails = 0, t0 = 0, waiting = '', skip = {}, clock = 0, beepCtx = null;
+  var grab = document.createElement('canvas'), gx = grab.getContext('2d', { willReadFrequently: true });
+  $('cam').insertAdjacentHTML('afterend', '<div id="liveBox" hidden><div id="liveState" role="status"></div><div id="zooms" class="row" hidden></div></div>');
+
+  function stopCam() {
+    gen++; clearInterval(clock); waiting = '';
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = camTrack = null; $('cam').hidden = $('liveBox').hidden = true; $('start').hidden = false;
+  }
+  function liveWorker(mode) {
     var w = new Worker('worker.js');
-    w.onmessage = function (e) { busy[mode] = false; got(e.data); };
-    w.onerror = function (e) { busy[mode] = false; if (++fails < 3) return; on = false; err('読み取り部品でエラーが出ました。画面を開き直してください。' + (e.message || '')); };
+    w.onmessage = function (e) { liveBusy[mode] = false; got(e.data); };
+    w.onerror = function () { liveBusy[mode] = false; if (++fails === 3) broken(); };
     return w;
   }
-  function send(mode, f, extra) {
-    busy[mode] = true;
-    W[mode].postMessage(Object.assign({ mode: mode, gen: gen, buf: f.buf, w: f.w, h: f.h }, extra), [f.buf]);
+  function broken() { stopCam(); show('読み取り部品でエラーが出ました。画面を開き直すか、「写真で読み取る」を使ってください。', true); }
+  function send(mode, f, n) {
+    liveBusy[mode] = true; liveW[mode].postMessage({ mode: mode, gen: gen, n: n, buf: f.buf, w: f.w, h: f.h }, [f.buf]);
   }
   // 枠の中だけを切り出す。高解像度で撮れる端末では、中央を大きく映す
   function part() { var v = $('video'), s = Math.min(v.videoWidth, v.videoHeight); return { s: s, k: s >= 1500 ? .5 : .84 }; }
   function layout() { var p = part(); if (p.s) $('video').style.transform = 'scale(' + (.84 / p.k) + ')'; }
-  function loop() {
-    if (!on) return;
+  function paused() { return waiting || busy > 0 || sending || $('pick').children.length > 0; }
+  function loop(id) {
+    if (!stream || id !== stream.id) return;
     var v = $('video');
-    if (!busy.fast && v.videoWidth && v.readyState >= 2) {
+    if (!paused() && !liveBusy.fast && v.videoWidth && v.readyState >= 2) {
       var p = part(), a = Math.round(p.s * p.k), n = Math.min(a, 1100);
       if (grab.width !== n) grab.width = grab.height = n;
-      g.drawImage(v, (v.videoWidth - a) / 2, (v.videoHeight - a) / 2, a, a, 0, 0, n, n);
-      frames++; send('fast', { buf: g.getImageData(0, 0, n, n).data.buffer, w: n, h: n });
+      gx.drawImage(v, (v.videoWidth - a) / 2, (v.videoHeight - a) / 2, a, a, 0, 0, n, n);
+      send('fast', { buf: gx.getImageData(0, 0, n, n).data.buffer, w: n, h: n });
     }
-    setTimeout(loop, 40);
+    setTimeout(function () { loop(id); }, 40);
   }
   function got(r) {
-    if (r.error && ++fails === 3) err('読み取り中にエラーが出ました: ' + r.error);
-    if (!on || r.gen !== gen) return;
-    if (r.text) { finish(r.text, r.mode); return; }
-    // ピントの合ったコマを選んで、復元に回す
+    if (r.error && ++fails === 3) { broken(); return; }
+    if (!stream || r.gen !== gen || paused()) return;
+    if (r.text) { hit(r.text); return; }
+    // ピントの合ったコマを選んで、印刷の乱れの復元に回す
     if (r.mode === 'fast' && r.buf) { since++; if (!best || r.sharp > best.sharp) best = r; }
-    if (!busy.repair && best && since >= 5) { var b = best; best = null; since = 0; keep(b); send('repair', b, { n: tries++ }); }
+    if (!liveBusy.repair && best && since >= 5) { var b = best; best = null; since = 0; send('repair', b, tries++); }
   }
-  var last = null;
-  function keep(b) { last = { data: new Uint8ClampedArray(b.buf.slice(0)), w: b.w, h: b.h }; }
-  function sec() { return ((performance.now() - t0) / 1000).toFixed(1); }
-  function begin() {
-    gen++; on = true; t0 = performance.now(); frames = tries = since = 0; best = last = null; err('');
-    $('cam').className = ''; $('result').hidden = $('next').hidden = true; $('giveup').hidden = false;
-    clearInterval(clock); clock = setInterval(say, 250); say(); loop();
+  function restart() { gen++; best = null; since = tries = 0; t0 = Date.now(); }
+  function hit(text) {
+    text = text.trim();
+    // 同じシールを写し続けても本数を増やさない（本数は＋で変える）
+    if (skip[text] > Date.now()) { restart(); say('読み取り済みです。次のシールを写してください（本数は下の＋で変更）'); return; }
+    var s = ((Date.now() - t0) / 1000).toFixed(1); restart(); waiting = text; $('cam').className = 'hit'; beep(); say('読み取りました（' + s + '秒）');
+    add(text);
+    var id = stream.id;
+    (function done() {
+      if (!stream || stream.id !== id) return;
+      if (busy > 0) { setTimeout(done, 100); return; }
+      var ok = $('pick').children.length > 0 || S.items.some(function (i) { return i.raw === text; }) || !$('msg').classList.contains('ng');
+      skip[text] = ok ? Infinity : Date.now() + 6000; // 照合に失敗したときは、少し待って読み直せるようにする
+      setTimeout(function () { if (!stream || stream.id !== id) return; waiting = ''; $('cam').className = ''; restart(); }, 900);
+    })();
   }
-  function say() {
-    var s = +sec();
-    $('state').textContent = '読み取り中… ' + Math.floor(s) + '秒' + (s > 12 ? '　明るい所で、枠いっぱいに、まっすぐ写してください' : '');
+  var held = 0;
+  function say(t) { held = Date.now() + 2500; $('liveState').textContent = t; }
+  function tell() {
+    if (Date.now() < held || waiting) return;
+    if ($('pick').children.length) { $('liveState').textContent = '上の候補から選んでください'; return; }
+    var s = Math.floor((Date.now() - t0) / 1000);
+    $('liveState').textContent = '読み取り中… ' + s + '秒' + (s > 12 ? '　明るい所で、枠いっぱいに、まっすぐ写してください' : '');
   }
-  function finish(text, mode) {
-    var s = sec(), v = $('video'), how = !text ? '読めない' : mode === 'fast' ? '通常' : '復元'; on = false; gen++; clearInterval(clock);
-    var info = how + '　' + s + '秒　映像 ' + v.videoWidth + '×' + v.videoHeight + '　倍率 ' + zoom + '　' + frames + 'コマ・復元' + tries + '回';
-    log.push((text || '（読めない）') + '　/ ' + info);
-    $('state').textContent = text ? '読み取りました' : '記録しました'; $('cam').className = text ? 'hit' : '';
-    $('result').hidden = false; $('result').className = text ? '' : 'ng'; $('text').textContent = text || '読めませんでした'; $('info').textContent = info;
-    $('shot').hidden = !!text || !last;
-    if (!text && last) { var c = document.createElement('canvas'); c.width = last.w; c.height = last.h; c.getContext('2d').putImageData(new ImageData(last.data, last.w, last.h), 0, 0); $('shot').src = c.toDataURL('image/jpeg', .9); }
-    $('next').hidden = false; $('giveup').hidden = true;
-    var li = document.createElement('li'); li.textContent = log[log.length - 1]; $('list').appendChild(li); $('logs').hidden = false;
+  function beep() {
+    try { var o = beepCtx.createOscillator(), v = beepCtx.createGain(); o.frequency.value = 1500; v.gain.value = .15; o.connect(v); v.connect(beepCtx.destination); o.start(); o.stop(beepCtx.currentTime + .12); } catch (e) {}
+    if (navigator.vibrate) navigator.vibrate(80);
   }
   function setZoom(z) {
-    return track.applyConstraints({ advanced: [{ zoom: z }] }).then(function () {
-      zoom = z; [].forEach.call($('zooms').children, function (b) { b.setAttribute('aria-pressed', +b.dataset.z === z); });
+    return camTrack.applyConstraints({ advanced: [{ zoom: z }] }).then(function () {
+      [].forEach.call($('zooms').children, function (b) { b.setAttribute('aria-pressed', +b.dataset.z === z); });
     }).catch(function () {});
   }
-  function stop() {
-    on = false; gen++; clearInterval(clock); if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
-    stream = track = null; $('live').hidden = true; $('start').hidden = false;
-  }
-  $('start').onclick = function () {
-    if (starting) return; err('');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { err('このブラウザではカメラを使えません。Safariで、https のURLから開いてください。'); return; }
-    if (!window.Worker || !window.OffscreenCanvas) { err('iOSが古いため使えません。iOSを更新してください。'); return; }
-    starting = true;
-    if (!W.fast) { W.fast = worker('fast'); W.repair = worker('repair'); }
+  function startCam() {
+    if (starting) return;
+    show('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.Worker || !window.OffscreenCanvas) { show('この端末ではカメラを直接使えません。「写真で読み取る」を使ってください。', true); return; }
+    starting = true; fails = 0;
+    if (!liveW.fast) { liveW.fast = liveWorker('fast'); liveW.repair = liveWorker('repair'); }
+    try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); beepCtx.resume(); } catch (e) {}
     navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } }).then(function (s) {
-      stream = s; track = s.getVideoTracks()[0]; $('video').srcObject = s; $('live').hidden = false; $('start').hidden = true;
-      return $('video').play();
-    }).then(function () {
-      layout(); var cap = track.getCapabilities ? track.getCapabilities() : {}, box = $('zooms');
-      $('torch').hidden = !cap.torch; $('torch').setAttribute('aria-pressed', false);
-      zoom = 1; box.textContent = ''; box.hidden = true;
-      if (!cap.zoom || !(cap.zoom.max >= 2)) return;
-      [1, 2, 3].filter(function (z) { return z >= cap.zoom.min && z <= cap.zoom.max; }).forEach(function (z) {
-        var b = document.createElement('button'); b.textContent = z + '倍'; b.dataset.z = z; b.onclick = function () { setZoom(z); }; box.appendChild(b);
+      if (document.hidden || $('scan').hidden) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      stream = s; camTrack = s.getVideoTracks()[0]; $('cam').hidden = $('liveBox').hidden = false; $('start').hidden = true; $('video').srcObject = s;
+      return $('video').play().then(function () {
+        layout(); var cap = camTrack.getCapabilities ? camTrack.getCapabilities() : {}, on = false, box = $('zooms');
+        $('torch').hidden = !cap.torch;
+        $('torch').onclick = function () { on = !on; camTrack.applyConstraints({ advanced: [{ torch: on }] }).catch(function () {}); };
+        box.textContent = ''; box.hidden = true;
+        if (!cap.zoom || !(cap.zoom.max >= 2)) return;
+        [1, 2, 3].filter(function (z) { return z >= cap.zoom.min && z <= cap.zoom.max; }).forEach(function (z) {
+          var b = el('button', '', z + '倍'); b.dataset.z = z; b.onclick = function () { setZoom(z); }; box.appendChild(b);
+        });
+        box.hidden = false; return setZoom(2); // 近づきすぎるとピントが合わないため、少し離して写せる2倍を初期値にする
+      }).then(function () {
+        if (!stream) return;
+        skip = {}; S.items.forEach(function (i) { skip[i.raw] = Infinity; });
+        held = 0; restart(); clearInterval(clock); clock = setInterval(tell, 250); tell(); loop(s.id);
       });
-      box.hidden = false; return setZoom(2); // 近づきすぎるとピントが合わないため、少し離して写せる2倍を初期値にする
-    }).then(begin).catch(function (e) {
-      stop(); err(e.name === 'NotAllowedError' ? 'カメラが許可されていません。Safariのアドレスバーのメニューからカメラを許可してください。' : 'カメラを開始できません。' + e.name + ' ' + (e.message || ''));
+    }).catch(function (e) {
+      stopCam();
+      show(e.name === 'NotAllowedError' ? 'カメラが許可されていません。Safariのアドレスバーのメニューからカメラを許可するか、「写真で読み取る」を使ってください。' : 'カメラを起動できません。「写真で読み取る」を使ってください。', true);
     }).then(function () { starting = false; });
-  };
+  }
   $('video').onresize = layout;
-  $('next').onclick = begin; $('stop').onclick = stop;
-  $('giveup').onclick = function () { finish('', ''); };
-  $('torch').onclick = function () { var v = this.getAttribute('aria-pressed') !== 'true', b = this; track.applyConstraints({ advanced: [{ torch: v }] }).then(function () { b.setAttribute('aria-pressed', v); }).catch(function () {}); };
-  $('copy').onclick = function () {
-    var b = this; navigator.clipboard.writeText(log.map(function (l, i) { return (i + 1) + ': ' + l; }).join('\n')).then(function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = '結果をコピー'; }, 2000); }, function () { err('コピーできません。結果を長押しして選んでください。'); });
+  $('start').onclick = startCam; $('stop').onclick = stopCam;
+  $('photo').onclick = function () { stopCam(); $('file').click(); };
+  /* 写真用の高精度な読み取り（小さい・傾いた・曲面のシール向け） */
+  function zxReady() {
+    if (!window.ZXingWASM) return Promise.reject(new Error('部品未取得'));
+    if (!zxReady.p) {
+      zxReady.p = ZXingWASM.prepareZXingModule({
+        overrides: { locateFile: function (f) { return '' + f; } }, fireImmediately: true
+      });
+      zxReady.p.catch(function () { zxReady.p = null; });
+    }
+    return zxReady.p;
+  }
+  function bytesToText(b) {
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b).trim(); } catch (e) { return new TextDecoder('shift_jis').decode(b).trim(); }
+  }
+  // 写真の (x,y,w,h) の範囲を、長辺 size の画像にする
+  function cut(im, x, y, w, h, size) {
+    var k = size / Math.max(w, h), c = document.createElement('canvas');
+    c.width = Math.round(w * k); c.height = Math.round(h * k);
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high'; g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
+    return g.getImageData(0, 0, c.width, c.height);
+  }
+  /* ---- 印刷が乱れたシールの復元 ----
+     ラベル印刷で行の高さが不ぞろいになったり白い筋が入ったりしたQRを、
+     1行ずつ位置を推定して正しいマス目に組み直す。誤り訂正に通ったものだけを採用する。 */
+  function repair(im, x, y, w, h, zx) {
+    var angles = [0, 90, 10, -10, 80, 100, 20, -20, 70, 110, 30, -30, 60, 120, 45, 135], src = document.createElement('canvas');
+    var k = Math.min(1.5, 1500 / Math.max(w, h));
+    src.width = Math.round(w * k); src.height = Math.round(h * k);
+    src.getContext('2d').drawImage(im, x, y, w, h, 0, 0, src.width, src.height);
+    var limit = Date.now() + 9000;
+    return angles.reduce(function (p, a) {
+      return p.then(function (t) {
+        if (t || Date.now() > limit) return t;
+        return new Promise(function (ok) { setTimeout(ok, 0); }).then(function () { return repairAt(src, a, zx, limit); });
+      });
+    }, Promise.resolve(''));
+  }
+  function repairAt(src, deg, zx, limit) {
+    var t = deg * Math.PI / 180, W = Math.ceil(Math.abs(src.width * Math.cos(t)) + Math.abs(src.height * Math.sin(t))), H = Math.ceil(Math.abs(src.width * Math.sin(t)) + Math.abs(src.height * Math.cos(t)));
+    var c = document.createElement('canvas'); c.width = W; c.height = H;
+    var g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.translate(W / 2, H / 2); g.rotate(t); g.drawImage(src, -src.width / 2, -src.height / 2);
+    var px = g.getImageData(0, 0, W, H).data, G = new Uint8Array(W * H), i, xx, yy;
+    for (i = 0; i < G.length; i++) G[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8;
+    var cands = triples(marks(G, W, H)), n = cands.length && cands[0].s > .9 ? 2 : Math.min(1, cands.length), p = Promise.resolve('');
+    cands.slice(0, n).forEach(function (q) {
+      p = p.then(function (s) {
+        if (s || Date.now() > limit) return s;
+        var list = solve(G, W, H, q);
+        return list.reduce(function (p2, M) { return p2.then(function (s2) { return s2 || readMatrix(M, zx); }); }, Promise.resolve(''));
+      });
+    });
+    return p;
+  }
+  // 横方向だけで「1:1:3:1:1」の目印を探す（縦が乱れていても見つかる）
+  function marks(G, W, H) {
+    var I = new Float64Array((W + 1) * (H + 1)), x, y, r = Math.round(Math.max(W, H) / 24), groups = [];
+    for (y = 0; y < H; y++) { var s = 0; for (x = 0; x < W; x++) { s += G[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + s; } }
+    for (y = 0; y < H; y++) {
+      var y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1), run = [], st = 0, cur = 0;
+      for (x = 0; x <= W; x++) {
+        var v = 0;
+        if (x < W) {
+          var x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+          var m = (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+          v = G[y * W + x] < m * .9 ? 1 : 0;
+        }
+        if (v !== cur || x === W) {
+          run.push(x - st); st = x;
+          var L = run.length;
+          if (cur === 1 && L >= 5) {
+            var a = run[L - 5], b = run[L - 4], c = run[L - 3], d = run[L - 2], e = run[L - 1], tot = a + b + c + d + e, u = tot / 7;
+            if (u >= 1.8 && Math.abs(a - u) < u * .6 && Math.abs(b - u) < u * .6 && Math.abs(c - 3 * u) < u * 1.1 && Math.abs(d - u) < u * .6 && Math.abs(e - u) < u * .6) put(x - tot / 2, y, u);
+          }
+          cur = v;
+        }
+      }
+    }
+    function put(cx, cy, u) {
+      for (var i = groups.length - 1; i >= 0; i--) {
+        var q = groups[i];
+        if (cy - q.y1 < 2.5 * q.u && cy - q.y0 < 6 * q.u && Math.abs(cx - q.lx) < 1.2 * q.u && Math.abs(u - q.u) < .3 * q.u) {
+          if (cy === q.y1) return;
+          q.n++; q.sx += cx; q.su += u; q.lx = cx; q.y1 = cy; q.u = q.su / q.n; return;
+        }
+      }
+      groups.push({ n: 1, sx: cx, su: u, lx: cx, u: u, y0: cy, y1: cy });
+    }
+    return groups.filter(function (q) { return q.n >= 3; }).map(function (q) { return { x: q.sx / q.n, y: (q.y0 + q.y1) / 2, u: q.u, n: q.n }; })
+      .sort(function (a, b) { return b.n / b.u - a.n / a.u; }).slice(0, 16);
+  }
+  function triples(ms) {
+    var out = [];
+    ms.forEach(function (T) { ms.forEach(function (A) {
+      if (A === T) return;
+      var ax = A.x - T.x, ay = A.y - T.y, u = (A.u + T.u) / 2, mods = Math.abs(ax) / u;
+      if (Math.abs(ay) > .3 * Math.abs(ax) || Math.abs(A.u - T.u) > .25 * u || mods < 12 || mods > 42) return;
+      ms.forEach(function (B) {
+        if (B === T || B === A) return;
+        var bx = B.x - T.x, by = B.y - T.y, ratio = Math.abs(by) / Math.abs(ax);
+        if (Math.abs(bx) > .35 * Math.abs(by) || Math.abs(B.u - T.u) > .25 * u || ratio < .5 || ratio > 1.7) return;
+        var dev = Math.abs((mods + 7 - 17) / 4 - Math.round((mods + 7 - 17) / 4));
+        out.push({ T: T, A: A, B: B, mods: mods, s: Math.min(T.n, A.n, B.n) / u - dev - Math.abs(Math.log(ratio)) });
+      });
+    }); });
+    return out.sort(function (a, b) { return b.s - a.s; });
+  }
+  function pattern(n) {
+    var f = [], r, c;
+    for (r = 0; r < n; r++) f.push(new Int8Array(n).fill(-1));
+    for (r = 8; r < n - 8; r++) f[6][r] = f[r][6] = r % 2 ? 0 : 1;
+    [[0, 0], [0, n - 7], [n - 7, 0]].forEach(function (o) {
+      for (r = -1; r < 8; r++) for (c = -1; c < 8; c++) {
+        var y = o[0] + r, x = o[1] + c, m = Math.max(Math.abs(r - 3), Math.abs(c - 3));
+        if (y >= 0 && x >= 0 && y < n && x < n) f[y][x] = m === 3 || m <= 1 ? 1 : 0;
+      }
+    });
+    if (n > 21) for (r = -2; r < 3; r++) for (c = -2; c < 3; c++) f[n - 7 + r][n - 7 + c] = Math.max(Math.abs(r), Math.abs(c)) === 1 ? 0 : 1;
+    return f;
+  }
+  function solve(G, W, H, q) {
+    var T = q.T, A = q.A, B = q.B, sg = A.x > T.x ? 1 : -1, sv = B.y > T.y ? 1 : -1, res = [];
+    var ux = A.x - T.x, uy = A.y - T.y, vx = B.x - T.x, vy = B.y - T.y, PAD = 3;
+    var base = 17 + 4 * Math.round((q.mods + 7 - 17) / 4);
+    [base, base + 4, base - 4].forEach(function (n) {
+      if (n < 21 || n > 45 || Math.abs(q.mods + 7 - n) > 3.2) return;
+      var S = Math.round((n + 2 * PAD) * 9), f = pattern(n), d = n - 7;
+      // 右下の角は目印がないので、ずれを変えながら一番つじつまの合う形を選ぶ
+      // o[0]:上辺の傾き o[1]:下辺の傾き o[2]:右辺の傾き（単位はマス）
+      var bestO = [0, 0, 0], bestC = 1e9;
+      var test = function (o3) {
+        var b = new Float32Array(S * n), all = [], i, c, o;
+        for (i = 0; i < S; i++) {
+          var v = (i + .5) / S * (n + 2 * PAD) - PAD - 3.5, z = v / d;
+          for (c = 0; c < n; c++) {
+            var sum = 0;
+            for (o = 0; o < 3; o++) {
+              var a = (c + .3 + o * .2 - 3.5) / d;
+              var X = T.x + a * ux + z * vx + a * z * o3[2] * sg * T.u, Y = T.y + a * uy + z * vy + a * (o3[0] * (1 - z) + o3[1] * z) * sv * T.u;
+              var xi = Math.min(W - 2, Math.max(0, Math.floor(X))), yi = Math.min(H - 2, Math.max(0, Math.floor(Y))), fx = Math.min(1, Math.max(0, X - xi)), fy = Math.min(1, Math.max(0, Y - yi)), p = yi * W + xi;
+              sum += (G[p] * (1 - fx) + G[p + 1] * fx) * (1 - fy) + (G[p + W] * (1 - fx) + G[p + W + 1] * fx) * fy;
+            }
+            b[i * n + c] = sum / 3; if ((i + c) % 5 === 0) all.push(sum / 3);
+          }
+        }
+        all.sort(function (a, b) { return a - b; });
+        var lo = all[Math.floor(all.length * .08)], hi = all[Math.floor(all.length * .85)];
+        if (hi - lo < 25) return;
+        for (i = 0; i < b.length; i++) b[i] = Math.min(1, Math.max(0, .5 + ((lo + hi) / 2 - b[i]) / ((hi - lo) * .7)));
+        var r = rows(b, S, n, f, S / (n + 2 * PAD), PAD);
+        if (!r) return;
+        res.push(r); if (r.cost < bestC) { bestC = r.cost; bestO = o3; }
+      };
+      test(bestO);
+      [[1, [-2, -1, 1, 2]], [0, [-1.2, -.6, .6, 1.2]], [2, [-.8, -.4, .4, .8]], [1, [-.5, .5]], [0, [-.3, .3]], [2, [-.2, .2]]].forEach(function (st) {
+        var from = bestO;
+        st[1].forEach(function (v) { var o3 = from.slice(); o3[st[0]] += v; test(o3); });
+      });
+    });
+    var flip = ux * vy - uy * vx < 0; // 90度回転や裏向きの並びなら行と列を入れ替える
+    return res.sort(function (a, b) { return a.cost - b.cost; }).slice(0, 6).map(function (r) {
+      return flip ? r.M.map(function (_, y) { return r.M.map(function (row) { return row[y]; }); }) : r.M;
+    });
+  }
+  // 走査線を n 行に区切る最適な位置を動的計画法で求める
+  function rows(b, S, n, f, mean, PAD) {
+    var P = new Float32Array((S + 1) * n), Q = new Float32Array((S + 1) * n), ink = new Float32Array(S + 1), i, j, l, c, r, INF = 1e9;
+    for (i = 0; i < S; i++) {
+      var s = 0;
+      for (c = 0; c < n; c++) { var v = b[i * n + c]; s += v; P[(i + 1) * n + c] = P[i * n + c] + v; Q[(i + 1) * n + c] = Q[i * n + c] + v * v; }
+      ink[i + 1] = ink[i] + s * .5 + .15;
+    }
+    var edge = Math.round(mean * (PAD + 5)), hiL = Math.ceil(mean * 1.9), D = new Float32Array(S + 1).fill(INF), back = [];
+    for (i = 0; i <= edge; i++) D[i] = ink[i];
+    for (r = 0; r < n; r++) {
+      var N = new Float32Array(S + 1).fill(INF), K = new Int32Array(S + 1), fr = f[r];
+      for (j = 2; j <= S; j++) for (l = 2; l <= hiL && l <= j; l++) {
+        i = j - l; if (D[i] >= N[j]) continue;
+        var k = D[i] + .004 * n * (l - mean) * (l - mean) / mean, jn = j * n, iN = i * n;
+        for (c = 0; c < n; c++) {
+          var m = P[jn + c] - P[iN + c];
+          k += Q[jn + c] - Q[iN + c] - m * m / l;
+          if (fr[c] === 1) k += l - m; else if (fr[c] === 0) k += m;
+        }
+        if (k < N[j]) { N[j] = k; K[j] = i; }
+      }
+      D = N; back.push(K);
+    }
+    var best = INF, e = -1;
+    for (j = S - edge; j <= S; j++) { var t = D[j] + ink[S] - ink[j]; if (t < best) { best = t; e = j; } }
+    if (e < 0 || best >= INF) return null;
+    var M = [];
+    for (r = n - 1; r >= 0; r--) {
+      i = back[r][e]; var row = [];
+      for (c = 0; c < n; c++) row.push(f[r][c] >= 0 ? f[r][c] : (P[e * n + c] - P[i * n + c]) / (e - i) > .5 ? 1 : 0);
+      M.unshift(row); e = i;
+    }
+    return { M: M, cost: best / n };
+  }
+  function readMatrix(M, zx) {
+    var n = M.length, k = 6, Z = (n + 8) * k, d = new ImageData(Z, Z), y, x;
+    for (y = 0; y < Z; y++) for (x = 0; x < Z; x++) {
+      var r = Math.floor(y / k) - 4, c = Math.floor(x / k) - 4, o = (y * Z + x) * 4, v = r >= 0 && c >= 0 && r < n && c < n && M[r][c] ? 0 : 255;
+      d.data[o] = d.data[o + 1] = d.data[o + 2] = v; d.data[o + 3] = 255;
+    }
+    var q = window.jsQR && jsQR(d.data, Z, Z), t = q ? textOf(q) : '';
+    if (t || !zx) return Promise.resolve(t);
+    return ZXingWASM.readBarcodes(d, { formats: ['QRCode'], maxNumberOfSymbols: 1 }).then(function (r) { return r.length && r[0].isValid ? bytesToText(r[0].bytes) : ''; });
+  }
+  function readPhoto(im) {
+    var W = im.naturalWidth, H = im.naturalHeight, L = Math.max(W, H), jobs = [];
+    [1600, 1000, 3000].forEach(function (s) { if (s === 1000 || s <= L * 1.2) jobs.push([0, 0, W, H, s]); });
+    // 中央付近から順に、部分ごとに拡大して探す
+    var w = W / 2, h = H / 2;
+    [.5, 0, 1].forEach(function (a) { [.5, 0, 1].forEach(function (b) { jobs.push([w * b, h * a, w, h, 1800]); }); });
+    var found = [];
+    function old(d) { var q = window.jsQR && jsQR(d.data, d.width, d.height); return q ? textOf(q) : ''; }
+    function neo(d, j) {
+      return ZXingWASM.readBarcodes(d, { formats: ['QRCode'], tryHarder: true, returnErrors: true, maxNumberOfSymbols: 4 }).then(function (r) {
+        var good = r.filter(function (x) { return x.isValid; })[0];
+        if (good) return bytesToText(good.bytes);
+        // 位置だけ分かったQRは、あとで補正して読み直す
+        if (j) r.forEach(function (x) {
+          var k = Math.max(j[2], j[3]) / j[4], q = x.position;
+          found.push([q.topLeft, q.topRight, q.bottomRight, q.bottomLeft].map(function (v) { return { x: j[0] + v.x * k, y: j[1] + v.y * k }; }));
+        });
+        return '';
+      });
+    }
+    function chain(list, f) {
+      return list.reduce(function (p, v) { return p.then(function (t) { return t || f(v); }); }, Promise.resolve(''));
+    }
+    return zxReady().then(function () { return true; }, function () { return false; }).then(function (zx) {
+      // 通常の読み取り → 印刷の乱れの復元 → 部分拡大、の順に試す
+      jobs.splice(2, 0, null);
+      return chain(jobs, function (j) {
+        if (!j) return repair(im, 0, 0, W, H, zx);
+        var d = cut(im, j[0], j[1], j[2], j[3], j[4]);
+        return zx ? neo(d, j).then(function (t) { return t || old(d); }) : old(d);
+      }).then(function (t) {
+        if (t || !zx) return t;
+        var tries = [];
+        found.slice(0, 6).forEach(function (q) {
+          tries.push([q, 0, 0]);
+          [40, 52, 64, 74].forEach(function (g) { tries.push([q, g, 0], [q, g, 1]); });
+        });
+        return chain(tries, function (c) {
+          var d = flatten(im, c[0], c[1], c[2]);
+          return neo(d).then(function (t) { return t || old(d); });
+        });
+      }).then(function (t) { return { text: t, zx: zx }; });
+    });
+  }
+  // 見つけたQRをまっすぐに起こし、丸い軸に貼られた曲がり（角度 deg）を平らに戻して、輪郭を強調する
+  function flatten(im, q, deg, vertical) {
+    var N = 480, cx = 0, cy = 0; q.forEach(function (v) { cx += v.x / 4; cy += v.y / 4; });
+    var ux = (q[1].x - q[0].x + q[2].x - q[3].x) / 2, uy = (q[1].y - q[0].y + q[2].y - q[3].y) / 2;
+    var vx = (q[3].x - q[0].x + q[2].x - q[1].x) / 2, vy = (q[3].y - q[0].y + q[2].y - q[1].y) / 2;
+    var R = Math.max(Math.abs(ux) + Math.abs(vx), Math.abs(uy) + Math.abs(vy), 20) * .75, S = 900, k = S / (2 * R);
+    var src = cut(im, cx - R, cy - R, 2 * R, 2 * R, S), px = src.data, g = new Float32Array(N * N), th = deg * Math.PI / 180, x, y, i;
+    var bend = function (t) { return deg ? Math.sin(t * 2 * th) / Math.sin(th) / 2 : t; }; // t: -0.5〜0.5
+    for (y = 0; y < N; y++) for (x = 0; x < N; x++) {
+      var a = (x / N - .5) * 1.25, b = (y / N - .5) * 1.25;
+      if (vertical) b = bend(b); else a = bend(a);
+      var X = S / 2 + (a * ux + b * vx) * k, Y = S / 2 + (a * uy + b * vy) * k, x0 = Math.floor(X), y0 = Math.floor(Y);
+      if (x0 < 0 || y0 < 0 || x0 >= S - 1 || y0 >= S - 1) { g[y * N + x] = 255; continue; }
+      var fx = X - x0, fy = Y - y0, o = (y0 * S + x0) * 4 + 1, w = S * 4;
+      g[y * N + x] = (px[o] * (1 - fx) + px[o + 4] * fx) * (1 - fy) + (px[o + w] * (1 - fx) + px[o + w + 4] * fx) * fy;
+    }
+    var out = new ImageData(N, N), D = 5;
+    for (y = 0; y < N; y++) for (x = 0; x < N; x++) {
+      i = y * N + x; var c = g[i];
+      if (x >= D && y >= D && x < N - D && y < N - D) c += 1.5 * (c - (g[i - D] + g[i + D] + g[i - D * N] + g[i + D * N]) / 4);
+      out.data[i * 4] = out.data[i * 4 + 1] = out.data[i * 4 + 2] = c; out.data[i * 4 + 3] = 255;
+    }
+    return out;
+  }
+  $('file').onchange = function () {
+    var f = this.files[0], input = this; if (!f) return;
+    var u = URL.createObjectURL(f), im = new Image();
+    $('shot').hidden = true; show('写真を読み取り中…');
+    im.onload = function () {
+      // 「読み取り中」を画面に出してから解析を始める
+      setTimeout(function () {
+        readPhoto(im).then(function (r) {
+          if (r.text) { add(r.text); return; }
+          var k = Math.min(1, 1000 / Math.max(im.naturalWidth, im.naturalHeight)), c = $('shotImg');
+          c.width = im.naturalWidth * k; c.height = im.naturalHeight * k; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          $('shot').hidden = false;
+          $('shotInfo').textContent = '写真 ' + im.naturalWidth + '×' + im.naturalHeight + '　読取部品 ' + (r.zx ? '新' : '旧');
+          show('QRコードを読み取れませんでした。下の写真でQRがぼけていないか確認し、15〜20cmほど離して撮り直してください。', true);
+        }).catch(function (e) { show('写真の読み取りでエラーが出ました。' + ((e && e.message) || e), true); })
+          .then(function () { URL.revokeObjectURL(u); input.value = ''; });
+      }, 50);
+    };
+    im.onerror = function () { URL.revokeObjectURL(u); input.value = ''; show('写真を開けませんでした。', true); };
+    im.src = u;
   };
-  document.addEventListener('visibilitychange', function () { if (document.hidden && stream) stop(); });
+  $('manual').onclick = function () { stopCam(); $('manualBox').hidden = !$('manualBox').hidden; if (!$('manualBox').hidden) $('manualNo').focus(); };
+  $('manualBox').onsubmit = function (e) { e.preventDefault(); var v = $('manualNo').value.trim(); if (v) { $('manualNo').value = ''; add(v); } };
+
+  /* ---- 登録リスト ---- */
+  var busy = 0, sending = false;
+  function add(raw) {
+    if (sending) return;
+    $('pick').textContent = ''; $('shot').hidden = true; show('在庫表を確認中…'); busy++; render();
+    call('apiLookup', S.pass, raw).then(function (t) {
+      if (t.choices) { choose(t); return; }
+      put(t);
+    }).catch(fail).then(function () { busy--; render(); });
+  }
+  // シールのNoがずれていて、同じ規格が複数あるときに選んでもらう
+  function choose(r) {
+    var box = $('pick'); box.textContent = ''; show(r.message, true);
+    r.choices.forEach(function (t) {
+      var b = el('button', 'choice'); b.appendChild(el('strong', '', 'No.' + t.no + '　' + t.name + '　在庫 ' + t.stock)); b.appendChild(el('small', '', t.info));
+      b.onclick = function () { box.textContent = ''; put(t); render(); };
+      box.appendChild(b);
+    });
+    var x = el('button', 'choice', 'やめる'); x.onclick = function () { box.textContent = ''; show(''); }; box.appendChild(x);
+  }
+  function put(t) {
+      var old = S.items.filter(function (i) { return i.no === t.no; })[0];
+      if (old) { old.qty = Math.min(99, old.qty + 1); show('No.' + t.no + ' を ' + old.qty + ' 本にしました。'); }
+      else { t.qty = 1; S.items.push(t); show(''); }
+      save();
+  }
+  function render() {
+    var box = $('items'); box.textContent = '';
+    S.items.forEach(function (t, n) {
+      var short = t.stock < t.qty, d = el('div', 'item' + (short ? ' bad' : ''));
+      d.appendChild(el('p', '', 'No.' + t.no + '　在庫 ' + t.stock));
+      d.appendChild(el('h3', '', t.name));
+      d.appendChild(el('p', '', [t.driver, t.maker].filter(String).join('　')));
+      if (t.warn) d.appendChild(el('div', 'note', t.warn));
+      if (short) d.appendChild(el('div', 'note', '在庫表の数量が足りません。使用履歴には残り、消込は保留になります。'));
+      var q = el('div', 'qty'), a = el('button', '', '−'), b = el('b', '', t.qty), c = el('button', '', '＋'), x = el('button', 'del', '削除');
+      a.setAttribute('aria-label', '減らす'); c.setAttribute('aria-label', '増やす');
+      a.disabled = sending || t.qty <= 1; c.disabled = sending || t.qty >= 99; x.disabled = sending;
+      a.onclick = function () { t.qty--; save(); render(); }; c.onclick = function () { t.qty++; save(); render(); };
+      x.onclick = function () { S.items.splice(n, 1); save(); render(); };
+      [a, b, c, x].forEach(function (e) { q.appendChild(e); }); d.appendChild(q); box.appendChild(d);
+    });
+    var any = S.items.length > 0, sum = S.items.reduce(function (s, t) { return s + t.qty; }, 0);
+    $('form').hidden = !any; $('foot').hidden = !any || $('scan').hidden;
+    $('start').textContent = iOS ? 'カメラで直接読む' : any ? '続けて読み取る' : 'QRを読み取る';
+    if (iOS) $('photo').textContent = any ? '続けて撮影する' : 'QRを撮影して読み取る';
+    $('start').disabled = $('photo').disabled = $('manual').disabled = sending;
+    $('send').disabled = sending || busy > 0; $('send').textContent = sending ? '登録中…' : sum + ' 本の使用を登録';
+  }
+  $('send').onclick = function () {
+    if (sending) return;
+    var user = $('user').value.trim();
+    if (!user) { show('使用者を選んでください。', true); $('user').focus(); return; }
+    stopCam(); S.user = user;
+    // 内容が同じ間は同じ受付IDで送る（通信エラー後の再送で二重登録にしない）
+    var body = { user: user, machine: $('machine').value, memo: $('memo').value.trim(), items: S.items.map(function (t) { return { no: t.no, qty: t.qty, raw: t.raw }; }) };
+    if (!S.reqId) S.reqId = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    body.id = S.reqId; save(); sending = true; render();
+    call('apiRegister', S.pass, body).then(function (r) {
+      S.reqId = '';
+      // 再送時は、前回登録できていた分だけをリストから外す（後から足した分は残す）
+      if (r.duplicate) r.results.forEach(function (x) { S.items.forEach(function (t) { if (t.no === x.no) t.qty -= x.qty; }); });
+      S.items = r.duplicate ? S.items.filter(function (t) { return t.qty > 0; }) : [];
+      save(); if (!S.items.length) $('memo').value = '';
+      var wait = r.results.filter(function (x) { return !x.ok; });
+      if (r.duplicate) show('前回の送信で登録できていました。' + (S.items.length ? '残っている分を登録してください。' : ''));
+      else show('登録しました。\n' + r.results.map(function (x) { return 'No.' + x.no + ' × ' + x.qty + (x.ok ? '（残り ' + x.stock + '）' : '（在庫不足・消込保留）'); }).join('\n'), wait.length > 0);
+    }).catch(fail).then(function () { sending = false; render(); });
+  };
+
+  /* ---- 履歴 ---- */
+  function loadHist() {
+    var box = $('histList'); box.textContent = '読み込み中…';
+    return call('apiRecent', S.pass).then(function (list) {
+      box.textContent = list.length ? '' : 'まだ記録がありません。';
+      list.forEach(function (h) {
+        var st = h.state === '取消' ? ' cancel' : h.state === '未消込' ? ' wait' : '';
+        var d = el('div', 'hist' + (h.state === '取消' ? ' cancel' : '')), t = el('div');
+        t.appendChild(el('strong', '', 'No.' + h.no + '　' + h.name + '　× ' + h.qty));
+        var s = el('small', '', [h.at, h.user, h.machine].filter(String).join('　') + '　'); s.appendChild(el('span', 'tag' + st, h.state)); t.appendChild(s);
+        d.appendChild(t);
+        if (h.canCancel) {
+          var b = el('button', '', '取消');
+          b.onclick = function () {
+            if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '本当に取消'; b.style.color = 'var(--ng)'; setTimeout(function () { delete b.dataset.sure; b.textContent = '取消'; b.style.color = ''; }, 4000); return; }
+            b.disabled = true;
+            call('apiCancel', S.pass, h.id).then(function () { show('No.' + h.no + ' の登録を取り消しました。'); return loadHist(); }).catch(function (e) { b.disabled = false; fail(e); });
+          };
+          d.appendChild(b);
+        }
+        box.appendChild(d);
+      });
+    }).catch(function (e) { box.textContent = ''; fail(e); });
+  }
+
+  document.addEventListener('visibilitychange', function () { if (document.hidden) stopCam(); });
+  if (S.pass) boot().catch(function (e) { login(); fail(e); }); else login();
+  if (!GAS_ID) { $('login').hidden = true; show('接続先が分かりません。管理者から受け取ったリンクから開いてください。', true); }
 })();
 </script>
 </body>
