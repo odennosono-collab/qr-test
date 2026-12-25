@@ -48,6 +48,9 @@
   .hist small { color:var(--sub); display:block; }
   .hist.cancel strong { text-decoration:line-through; color:var(--sub); }
   .choice { display:block; width:100%; text-align:left; margin-top:8px; padding:10px 14px; border-left:6px solid var(--main); } .choice small { display:block; color:var(--sub); }
+  .pad { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:8px; } .pad button { min-height:58px; padding:0; font-size:24px; font-weight:700; } .pad .small { font-size:16px; }
+  .item .ask { color:var(--ink); font-weight:700; margin-top:10px; } .item .note { white-space:pre-line; } .item button[aria-pressed=true] { background:var(--ink); color:#fff; }
+  #pick { scroll-margin-top:60px; } #countLast { font-weight:700; margin:8px 0; color:var(--ok); } #countLast.bad { color:var(--ng); } #countLast:empty { display:none; }
   .tag { font-weight:700; color:var(--ok); } .tag.wait { color:var(--ng); } .tag.cancel { color:var(--sub); }
   #cam .frame { inset:8%; } #cam.hit .frame { border:8px solid #35c46f; }
   #liveState { min-height:24px; margin:8px 0; font-weight:700; } #zooms button[aria-pressed=true] { background:var(--ink); color:#fff; }
@@ -56,6 +59,7 @@
 <body>
 <nav id="nav" hidden>
   <button id="tabScan" aria-selected="true">読み取り</button>
+  <button id="tabCount" aria-selected="false" hidden>棚卸</button>
   <button id="tabHist" aria-selected="false">履歴・取消</button>
 </nav>
 <main>
@@ -83,13 +87,23 @@
       <input id="manualNo" aria-label="No" placeholder="例: 3278 / S-12" style="min-height:48px;padding:0 12px;border:1px solid #8796a3;border-radius:8px">
       <button class="primary" style="flex:0 0 auto">追加</button>
     </form>
+    <div id="countLast" role="status"></div>
     <div id="pick"></div>
     <div id="shot" hidden><canvas id="shotImg" style="width:100%;border-radius:8px;margin-top:10px"></canvas><small id="shotInfo"></small></div>
     <div id="items"></div>
     <div id="form" hidden>
-      <label>使用者<span id="userBox"></span></label>
-      <label>号機（任意）<span id="machineBox"></span></label>
-      <label>メモ（任意）<input id="memo" maxlength="100" placeholder="製番など"></label>
+      <label><span id="userLabel">使用者</span><span id="userBox"></span></label>
+      <label id="machineLabel">号機（任意）<span id="machineBox"></span></label>
+      <label id="memoLabel">メモ（任意）<input id="memo" maxlength="100" placeholder="製番など"></label>
+    </div>
+    <div id="countBox" hidden>
+      <p id="prog" style="font-weight:700"></p>
+      <button id="restBtn" style="width:100%">まだ数えていない工具を見る</button>
+      <div id="rest" hidden>
+        <label>しぼり込み（No・径・メーカなど）<input id="restFind" autocomplete="off" placeholder="例: φ5×800 botek"></label>
+        <small id="restNote"></small><div id="restList"></div>
+      </div>
+      <div id="countList"></div>
     </div>
   </section>
 
@@ -104,7 +118,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var KEY = 'gundrill-v1:' + GAS_ID;
-  var S = { pass: '', user: '', items: [], reqId: '' };
+  var S = { pass: '', user: '', items: [], reqId: '', counts: [], countName: '', prog: null };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
@@ -140,6 +154,9 @@
     return call('apiInit', S.pass).then(function (r) {
       show(''); $('login').hidden = true; $('nav').hidden = false;
       field('userBox', r.users, 'user', S.user); field('machineBox', r.machines, 'machine', '');
+      // 別の回の棚卸になったら、前回の控えを消す
+      if (r.count && r.count !== S.countName) { S.countName = r.count; S.counts = []; S.prog = null; save(); }
+      $('tabCount').hidden = !r.count; drain();
       $('user').onchange = function () { S.user = $('user').value; save(); };
       tab('scan'); render(); zxReady().catch(function () {});
     });
@@ -148,11 +165,13 @@
 
   function tab(t) {
     stopCam(); show('');
-    $('scan').hidden = t !== 'scan'; $('hist').hidden = t !== 'hist';
+    mode = t === 'count' ? 'count' : 'use'; $('pick').textContent = ''; $('countLast').textContent = '';
+    $('scan').hidden = t === 'hist'; $('hist').hidden = t !== 'hist'; $('tabCount').setAttribute('aria-selected', t === 'count');
     $('tabScan').setAttribute('aria-selected', t === 'scan'); $('tabHist').setAttribute('aria-selected', t === 'hist');
     render(); if (t === 'hist') loadHist();
   }
   $('tabScan').onclick = function () { tab('scan'); };
+  $('tabCount').onclick = function () { tab('count'); if (!S.prog) loadRest(); };
   $('tabHist').onclick = function () { tab('hist'); };
 
   /* ---- QR読み取り ---- */
@@ -223,11 +242,13 @@
     if (r.mode === 'fast' && r.buf) { since++; if (!best || r.sharp > best.sharp) best = r; }
     if (!liveBusy.repair && best && since >= 5) { var b = best; best = null; since = 0; send('repair', b, tries++); }
   }
+  // 棚卸では、映し続けている間だけ同じシールを無視する（あとで別の場所の分を足せるように）
+  onCounted = function (raw) { skip[raw] = Date.now() + 4000; };
   function restart() { gen++; best = null; since = tries = 0; t0 = Date.now(); }
   function hit(text) {
     text = text.trim();
     // 同じシールを写し続けても本数を増やさない（本数は＋で変える）
-    if (skip[text] > Date.now()) { restart(); say('読み取り済みです。次のシールを写してください（本数は下の＋で変更）'); return; }
+    if (skip[text] > Date.now()) { restart(); if (mode === 'count') skip[text] = Date.now() + 4000; say(mode === 'count' ? '記録済みです。次のシールを写してください' : '読み取り済みです。次のシールを写してください（本数は下の＋で変更）'); return; }
     var s = ((Date.now() - t0) / 1000).toFixed(1); restart(); waiting = text; $('cam').className = 'hit'; beep(); say('読み取りました（' + s + '秒）');
     add(text);
     var id = stream.id;
@@ -235,7 +256,7 @@
       if (!stream || stream.id !== id) return;
       if (busy > 0) { setTimeout(done, 100); return; }
       var ok = $('pick').children.length > 0 || S.items.some(function (i) { return i.raw === text; }) || !$('msg').classList.contains('ng');
-      skip[text] = ok ? Infinity : Date.now() + 6000; // 照合に失敗したときは、少し待って読み直せるようにする
+      skip[text] = ok ? (mode === 'count' ? Date.now() + 4000 : Infinity) : Date.now() + 6000; // 照合に失敗したときは、少し待って読み直せるようにする
       setTimeout(function () { if (!stream || stream.id !== id) return; waiting = ''; $('cam').className = ''; restart(); }, 900);
     })();
   }
@@ -243,7 +264,7 @@
   function say(t) { held = Date.now() + 2500; $('liveState').textContent = t; }
   function tell() {
     if (Date.now() < held || waiting) return;
-    if ($('pick').children.length) { $('liveState').textContent = '上の候補から選んでください'; return; }
+    if ($('pick').children.length) { $('liveState').textContent = mode === 'count' ? '下の画面で答えてください' : '下の候補から選んでください'; return; }
     var s = Math.floor((Date.now() - t0) / 1000);
     $('liveState').textContent = '読み取り中… ' + s + '秒' + (s > 12 ? '　明るい所で、枠いっぱいに、まっすぐ写してください' : '');
   }
@@ -278,7 +299,7 @@
         box.hidden = false; return setZoom(2); // 近づきすぎるとピントが合わないため、少し離して写せる2倍を初期値にする
       }).then(function () {
         if (!stream) return;
-        skip = {}; S.items.forEach(function (i) { skip[i.raw] = Infinity; });
+        skip = {}; if (mode === 'use') S.items.forEach(function (i) { skip[i.raw] = Infinity; });
         held = 0; restart(); clearInterval(clock); clock = setInterval(tell, 250); tell(); loop(s.id);
       });
     }).catch(function (e) {
@@ -595,18 +616,19 @@
   var busy = 0, sending = false;
   function add(raw) {
     if (sending) return;
+    if (mode === 'count') { lookCount(raw); return; }
     $('pick').textContent = ''; $('shot').hidden = true; show('在庫表を確認中…'); busy++; render();
     call('apiLookup', S.pass, raw).then(function (t) {
-      if (t.choices) { choose(t); return; }
+      if (t.choices) { if (mode === 'use') choose(t, put); return; }
       put(t);
     }).catch(fail).then(function () { busy--; render(); });
   }
   // シールのNoがずれていて、同じ規格が複数あるときに選んでもらう
-  function choose(r) {
+  function choose(r, done) {
     var box = $('pick'); box.textContent = ''; show(r.message, true);
     r.choices.forEach(function (t) {
       var b = el('button', 'choice'); b.appendChild(el('strong', '', 'No.' + t.no + '　' + t.name + '　在庫 ' + t.stock)); b.appendChild(el('small', '', t.info));
-      b.onclick = function () { box.textContent = ''; put(t); render(); };
+      b.onclick = function () { box.textContent = ''; done(t); render(); };
       box.appendChild(b);
     });
     var x = el('button', 'choice', 'やめる'); x.onclick = function () { box.textContent = ''; show(''); }; box.appendChild(x);
@@ -635,9 +657,11 @@
     });
     var any = S.items.length > 0, sum = S.items.reduce(function (s, t) { return s + t.qty; }, 0);
     $('form').hidden = !any; $('foot').hidden = !any || $('scan').hidden;
+    if (mode === 'count') any = S.counts.length > 0;
     $('start').textContent = iOS ? 'カメラで直接読む' : any ? '続けて読み取る' : 'QRを読み取る';
     if (iOS) $('photo').textContent = any ? '続けて撮影する' : 'QRを撮影して読み取る';
     $('start').disabled = $('photo').disabled = $('manual').disabled = sending;
+    renderCount();
     $('send').disabled = sending || busy > 0; $('send').textContent = sending ? '登録中…' : sum + ' 本の使用を登録';
   }
   $('send').onclick = function () {
@@ -660,6 +684,136 @@
       else show('登録しました。\n' + r.results.map(function (x) { return 'No.' + x.no + ' × ' + x.qty + (x.ok ? '（残り ' + x.stock + '）' : '（在庫不足・消込保留）'); }).join('\n'), wait.length > 0);
     }).catch(fail).then(function () { sending = false; render(); });
   };
+
+  /* ---- 実棚卸 ----
+     読み取る → 本数を押す → 次へ。送信は裏で行い、届くまで端末に残して送り直す。 */
+  var mode = 'use', onCounted, draining = null, retry = 0, rest = null;
+  function unsent() { return S.counts.filter(function (c) { return c.state !== 'ok'; }); }
+  function lookCount(raw) {
+    $('pick').textContent = ''; $('shot').hidden = true; show('在庫表を確認中…'); busy++; render();
+    var ask = function () { return call('apiCountLookup', S.pass, raw); };
+    ask().then(function (t) {
+      // 同じ工具の記録がまだ届いていなければ、届くのを待って本数を取り直す
+      if (t.choices || !unsent().some(function (c) { return c.no === t.no; })) return t;
+      return drain().then(function () {
+        if (unsent().some(function (c) { return c.no === t.no; })) throw new Error('No.' + t.no + ' の前の記録がまだ送れていません。下の一覧を確認してください。');
+        return ask();
+      });
+    }).then(function (t) {
+      if (mode !== 'count') return;
+      if (t.choices) { choose(t, function (x) { lookCount(x.no); }); return; }
+      show(''); keypad(t, raw);
+    }).catch(fail).then(function () { busy--; render(); });
+  }
+  function keypad(t, raw) {
+    var box = $('pick'), d = el('div', 'item'), kind = '', pad = el('div', 'pad'), old = t.count;
+    box.textContent = '';
+    d.appendChild(el('p', '', 'No.' + t.no)); d.appendChild(el('h3', '', t.name)); d.appendChild(el('p', '', [t.driver, t.maker].filter(String).join('　')));
+    if (t.warn) d.appendChild(el('div', 'note', t.warn.replace('登録します', '数えます')));
+    var ask = el('p', 'ask', '現物は何本ありますか？');
+    if (old) {
+      d.appendChild(el('div', 'note', 'すでに ' + old.qty + ' 本と記録されています（' + [old.by, old.at].filter(String).join(' ') + '）。' + (old.moved ? '\nその後に在庫が動いたため、全部を数え直してください。' : '')));
+      if (old.moved) ask.textContent = '全部で何本ありますか？';
+      else {
+        var r = el('div', 'row'), a = el('button', '', '別の場所も足す'), b = el('button', '', '数え直す');
+        var pickKind = function (k) {
+          kind = k; a.setAttribute('aria-pressed', k === 'add'); b.setAttribute('aria-pressed', k === 'set'); pad.hidden = false;
+          ask.textContent = k === 'add' ? '足す本数は？（いま ' + old.qty + ' 本）' : '全部で何本ありますか？';
+        };
+        a.onclick = function () { pickKind('add'); }; b.onclick = function () { pickKind('set'); };
+        r.appendChild(a); r.appendChild(b); d.appendChild(r); pad.hidden = true; ask.textContent = 'どちらですか？';
+      }
+    }
+    d.appendChild(ask);
+    var put = function (n) { saveCount(t, raw, n, kind === 'add'); };
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0].forEach(function (n) { var k = el('button', '', n); k.onclick = function () { put(n); }; pad.appendChild(k); });
+    var more = el('button', 'small', '11以上'), f = el('form', 'row'), i = el('input'), ok = el('button', 'primary', '決定');
+    f.hidden = true; i.inputMode = 'numeric'; i.setAttribute('aria-label', '本数'); f.appendChild(i); f.appendChild(ok);
+    more.onclick = function () { f.hidden = false; i.focus(); };
+    f.onsubmit = function (e) {
+      e.preventDefault(); var v = i.value.normalize('NFKC').trim();
+      if (/^\d{1,4}$/.test(v)) put(+v); else i.focus();
+    };
+    pad.appendChild(more); d.appendChild(pad); d.appendChild(f);
+    var x = el('button', 'choice', 'やめる'); x.onclick = function () { box.textContent = ''; if (onCounted) onCounted(raw); back(); };
+    box.appendChild(d); box.appendChild(x);
+    box.scrollIntoView({ block: 'start' });
+  }
+  function back() { if (stream) window.scrollTo(0, 0); }
+  function saveCount(t, raw, n, add) {
+    var user = $('user').value.trim();
+    if (!user) { show('先に、数えた人を選んでください。', true); $('user').focus(); return; }
+    S.user = user;
+    S.counts.unshift({
+      id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10), state: 'wait', no: t.no, name: t.name, user: user,
+      qty: n, add: add, prev: t.count ? t.count.qty : null, sum: add ? t.count.qty + n : n
+    });
+    S.counts = S.counts.filter(function (c, k) { return k < 30 || c.state !== 'ok'; });
+    if (rest) rest = rest.filter(function (r) { return r[0] !== t.no; });
+    save(); $('pick').textContent = ''; show(''); if (onCounted) onCounted(raw); render(); back(); drain();
+  }
+  // 古い順に1件ずつ送る。電波が悪いときは少し待って自動で送り直す
+  function drain() {
+    if (draining) return draining;
+    clearTimeout(retry);
+    var next = function () {
+      var c = S.counts.filter(function (x) { return x.state === 'wait'; }).pop();
+      if (!c) return Promise.resolve();
+      return call('apiCount', S.pass, { id: c.id, no: c.no, qty: c.qty, add: c.add, prev: c.prev, user: c.user }).then(function (r) {
+        c.state = 'ok'; c.err = ''; c.sum = r.qty; c.book = r.book; S.prog = { done: r.done, total: r.total };
+        save(); render(); return next();
+      }, function (e) {
+        var m = String((e && e.message) || e).replace(/^(Error|Exception): /, '');
+        if (m === 'PASS') { fail(e); return; }
+        c.err = m;
+        if (/通信|正しい返事|重なりました|Network|接続/i.test(m)) { save(); render(); retry = setTimeout(drain, 8000); return; }
+        c.state = 'ng'; save(); render(); return next();
+      });
+    };
+    draining = next().then(function () { draining = null; });
+    return draining;
+  }
+  function renderCount() {
+    var on = mode === 'count', left = unsent().length;
+    $('countBox').hidden = !on; $('items').hidden = on;
+    $('userLabel').textContent = on ? '数えた人' : '使用者'; $('machineLabel').hidden = $('memoLabel').hidden = on;
+    if (!on) return;
+    $('form').hidden = false; $('foot').hidden = true;
+    $('prog').textContent = (S.prog ? '数えた工具 ' + S.prog.done + ' / ' + S.prog.total + ' 種' : '') + (left ? '　未送信 ' + left + ' 件' : '');
+    var last = S.counts[0]; $('countLast').textContent = last ? '直前: No.' + last.no + '　' + last.sum + ' 本　' + result(last) : ''; $('countLast').className = last && bad(last) ? 'bad' : '';
+    var box = $('countList'); box.textContent = '';
+    S.counts.forEach(function (c) {
+      var d = el('div', 'hist'), t = el('div'), s = el('small');
+      t.appendChild(el('strong', '', 'No.' + c.no + '　' + c.name + '　' + c.sum + ' 本')); s.appendChild(el('span', 'tag' + (bad(c) ? ' wait' : ''), result(c))); t.appendChild(s); d.appendChild(t);
+      if (c.state === 'ok') { var b = el('button', '', '直す'); b.onclick = function () { stopCam(); lookCount(c.no); }; d.appendChild(b); }
+      if (c.state === 'ng') { var x = el('button', '', '消す'); x.onclick = function () { S.counts.splice(S.counts.indexOf(c), 1); save(); render(); }; d.appendChild(x); }
+      box.appendChild(d);
+    });
+  }
+  function bad(c) { return c.state === 'ok' ? c.sum !== c.book : !!c.err; }
+  function result(c) {
+    if (c.state === 'ng') return '記録できませんでした: ' + c.err;
+    if (c.state === 'wait') return c.err ? '電波待ち（自動で送り直します）' : '送信中…';
+    var v = c.sum - c.book; return v ? '帳簿は ' + c.book + ' 本（差 ' + (v > 0 ? '+' : '') + v + '）' : '帳簿と一致';
+  }
+  function loadRest() {
+    $('restNote').textContent = '読み込み中…'; $('restList').textContent = '';
+    return call('apiCountRest', S.pass).then(function (r) { S.prog = { done: r.done, total: r.total }; rest = r.rest; save(); render(); drawRest(); })
+      .catch(function (e) { $('restNote').textContent = ''; fail(e); });
+  }
+  function drawRest() {
+    if (!rest) return;
+    var norm = function (s) { return s.normalize('NFKC').toUpperCase(); };
+    var w = norm($('restFind').value).split(/\s+/).filter(String), box = $('restList');
+    var hit = rest.filter(function (r) { var s = norm(r.join(' ')); return w.every(function (k) { return s.indexOf(k) >= 0; }); });
+    $('restNote').textContent = hit.length + ' 種' + (hit.length > 50 ? '（先頭の50種を表示）' : ''); box.textContent = '';
+    hit.slice(0, 50).forEach(function (r) {
+      var b = el('button', 'choice'); b.appendChild(el('strong', '', 'No.' + r[0] + '　' + r[1])); b.appendChild(el('small', '', r.slice(2).filter(String).join('　')));
+      b.onclick = function () { stopCam(); lookCount(r[0]); }; box.appendChild(b);
+    });
+  }
+  $('restBtn').onclick = function () { var h = !$('rest').hidden; $('rest').hidden = h; if (!h) loadRest(); };
+  $('restFind').oninput = drawRest;
 
   /* ---- 履歴 ---- */
   function loadHist() {

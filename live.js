@@ -44,11 +44,13 @@
     if (r.mode === 'fast' && r.buf) { since++; if (!best || r.sharp > best.sharp) best = r; }
     if (!liveBusy.repair && best && since >= 5) { var b = best; best = null; since = 0; send('repair', b, tries++); }
   }
+  // 棚卸では、映し続けている間だけ同じシールを無視する（あとで別の場所の分を足せるように）
+  onCounted = function (raw) { skip[raw] = Date.now() + 4000; };
   function restart() { gen++; best = null; since = tries = 0; t0 = Date.now(); }
   function hit(text) {
     text = text.trim();
     // 同じシールを写し続けても本数を増やさない（本数は＋で変える）
-    if (skip[text] > Date.now()) { restart(); say('読み取り済みです。次のシールを写してください（本数は下の＋で変更）'); return; }
+    if (skip[text] > Date.now()) { restart(); if (mode === 'count') skip[text] = Date.now() + 4000; say(mode === 'count' ? '記録済みです。次のシールを写してください' : '読み取り済みです。次のシールを写してください（本数は下の＋で変更）'); return; }
     var s = ((Date.now() - t0) / 1000).toFixed(1); restart(); waiting = text; $('cam').className = 'hit'; beep(); say('読み取りました（' + s + '秒）');
     add(text);
     var id = stream.id;
@@ -56,7 +58,7 @@
       if (!stream || stream.id !== id) return;
       if (busy > 0) { setTimeout(done, 100); return; }
       var ok = $('pick').children.length > 0 || S.items.some(function (i) { return i.raw === text; }) || !$('msg').classList.contains('ng');
-      skip[text] = ok ? Infinity : Date.now() + 6000; // 照合に失敗したときは、少し待って読み直せるようにする
+      skip[text] = ok ? (mode === 'count' ? Date.now() + 4000 : Infinity) : Date.now() + 6000; // 照合に失敗したときは、少し待って読み直せるようにする
       setTimeout(function () { if (!stream || stream.id !== id) return; waiting = ''; $('cam').className = ''; restart(); }, 900);
     })();
   }
@@ -64,7 +66,7 @@
   function say(t) { held = Date.now() + 2500; $('liveState').textContent = t; }
   function tell() {
     if (Date.now() < held || waiting) return;
-    if ($('pick').children.length) { $('liveState').textContent = '上の候補から選んでください'; return; }
+    if ($('pick').children.length) { $('liveState').textContent = mode === 'count' ? '下の画面で答えてください' : '下の候補から選んでください'; return; }
     var s = Math.floor((Date.now() - t0) / 1000);
     $('liveState').textContent = '読み取り中… ' + s + '秒' + (s > 12 ? '　明るい所で、枠いっぱいに、まっすぐ写してください' : '');
   }
@@ -99,7 +101,7 @@
         box.hidden = false; return setZoom(2); // 近づきすぎるとピントが合わないため、少し離して写せる2倍を初期値にする
       }).then(function () {
         if (!stream) return;
-        skip = {}; S.items.forEach(function (i) { skip[i.raw] = Infinity; });
+        skip = {}; if (mode === 'use') S.items.forEach(function (i) { skip[i.raw] = Infinity; });
         held = 0; restart(); clearInterval(clock); clock = setInterval(tell, 250); tell(); loop(s.id);
       });
     }).catch(function (e) {
